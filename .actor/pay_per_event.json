@@ -1,0 +1,7 @@
+{
+  "board-comparison": {
+    "eventTitle": "Complete board comparison",
+    "eventDescription": "One complete non-demo comparison of up to 250 jobs per snapshot, including platform usage. No event for a demo, unknown result or previously billed comparison.",
+    "eventPriceUsd": 0.025
+  }
+}

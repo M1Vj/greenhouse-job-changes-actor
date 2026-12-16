@@ -1,0 +1,32 @@
+{
+  "actorSpecification": 1,
+  "views": {
+    "changes": {
+      "title": "Job changes",
+      "transformation": {
+        "fields": [
+          "status", "jobId", "title", "location", "departments", "reopened", "changedFields",
+          "updatedAt", "absoluteUrl", "boardToken", "recordSha256", "reason", "truncated"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "status": { "label": "Status", "format": "text" },
+          "jobId": { "label": "Job ID", "format": "text" },
+          "title": { "label": "Title", "format": "text" },
+          "location": { "label": "Location", "format": "text" },
+          "departments": { "label": "Departments", "format": "array" },
+          "reopened": { "label": "Returned", "format": "boolean" },
+          "changedFields": { "label": "Field changes", "format": "object" },
+          "updatedAt": { "label": "Updated (UTC)", "format": "text" },
+          "absoluteUrl": { "label": "Job listing", "format": "link" },
+          "boardToken": { "label": "Board", "format": "text" },
+          "recordSha256": { "label": "Record SHA-256", "format": "text" },
+          "reason": { "label": "Diagnostic", "format": "text" },
+          "truncated": { "label": "Incomplete", "format": "boolean" }
+        }
+      }
+    }
+  }
+}

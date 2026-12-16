@@ -1,0 +1,62 @@
+{
+  "title": "Compare Greenhouse job board snapshots",
+  "description": "Start with the built-in demo. For real comparisons use only authorized public job listing metadata. Never submit personal data or descriptions.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "mode": {
+      "title": "Comparison mode",
+      "description": "Try the sample, compare snapshots you supply, or read a single authorized board.",
+      "type": "string",
+      "enum": ["synthetic_demo", "snapshot_diff", "authorized_board_fetch"],
+      "enumTitles": ["Try the sample ($0)", "Compare two snapshots", "Fetch an authorized board"],
+      "default": "synthetic_demo",
+      "prefill": "synthetic_demo"
+    },
+    "boardToken": {
+      "title": "Board token",
+      "type": "string",
+      "editor": "textfield",
+      "description": "Required outside the sample. Enter the board identifier, never a URL. Use 1–100 letters, digits, underscores or hyphens. Start with a letter or digit."
+    },
+    "previousJobs": {
+      "title": "Previous jobs",
+      "type": "array",
+      "editor": "json",
+      "description": "Previous complete array of listings, for example [{\"id\":1,\"title\":\"Designer\"}]. Required for snapshot comparison. In fetch mode use this or a saved baseline."
+    },
+    "currentJobs": {
+      "title": "Current jobs",
+      "type": "array",
+      "editor": "json",
+      "description": "Required for snapshot comparison only. An empty array means the complete board now has zero jobs."
+    },
+    "priorMissingIds": {
+      "title": "IDs missing last time",
+      "type": "array",
+      "editor": "json",
+      "description": "Optional array of job IDs marked provisionally missing in the last complete comparison, for example [54, 87]. Leave blank with a saved baseline."
+    },
+    "authorizedToAccessBoard": {
+      "title": "I am authorized to access this board",
+      "description": "Required for an authorized fetch. Only the public Greenhouse jobs list is requested.",
+      "type": "boolean",
+      "default": false
+    },
+    "baselineKey": {
+      "title": "Saved baseline name",
+      "description": "Fetch only. Choose a unique name per board, such as careers-weekly. Reuse it for sequential runs. Leave previous jobs and missing IDs blank.",
+      "type": "string",
+      "editor": "textfield"
+    },
+    "maxJobs": {
+      "title": "Maximum jobs per snapshot",
+      "description": "Larger snapshots return unknown without a charge or baseline update.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 250,
+      "default": 250
+    }
+  },
+  "required": ["mode"]
+}

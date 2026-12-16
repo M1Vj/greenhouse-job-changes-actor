@@ -1,0 +1,13 @@
+{
+  "actorSpecification": 1,
+  "name": "greenhouse-job-changes",
+  "title": "Greenhouse Job Board Changes — New, Edited and Missing Jobs",
+  "description": "Compare two authorized job board snapshots. Export field changes, returning roles and two-step missing confirmations with a SHA-256 receipt.",
+  "version": "1.0",
+  "usesStandbyMode": false,
+  "readme": "./README.md",
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "storages": { "dataset": "./dataset_schema.json" },
+  "dockerfile": "../Dockerfile"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "greenhouse-job-changes-actor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Compare two authorized Greenhouse job board snapshots in a batch.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.15.0" },
+  "scripts": {
+    "start": "node --experimental-strip-types src/main.mts",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "check": "node --check src/core.mjs && node --check src/run.mjs && node --experimental-strip-types --check src/main.mts && node --check scripts/deploy.mjs"
+  },
+  "dependencies": { "apify": "4.0.0" },
+  "devDependencies": { "@types/node": "22.20.8", "typescript": "5.9.3" }
+}
