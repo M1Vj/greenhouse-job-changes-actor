@@ -5,7 +5,7 @@ await Actor.main(async () => {
     const name = 'greenhouse-changes-' + (Actor.configuration.actorId ?? 'local').toLowerCase();
     let store: ReturnType<typeof Actor.openKeyValueStore> | undefined;
     const shared = () => store ??= Actor.openKeyValueStore(name);
-    const input = await Actor.getInput();
+    const input = await Actor.getValue<unknown>(process.env.ACTOR_INPUT_KEY || 'INPUT');
     await runBatch(input ?? {}, {
         runId: Actor.configuration.actorRunId,
         read: key => Actor.getValue(key),
