@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { compare } from '../src/core.mjs';
-import { runBatch } from '../src/run.mjs';
+import { budgetAllows, EVENT, hasRowFee, runBatch } from '../src/run.mjs';
 
 const job = (id, title = 'Engineer') => ({
     id, title, location: { name: 'Remote' }, departments: [{ name: 'Design' }, { name: 'Web' }],
@@ -41,7 +41,10 @@ function harness(response, shared = new Map([['base-pilot', structuredClone(base
 
 test('one-click sample covers all outcomes, has a verifiable receipt and never calls storage for billing', async () => {
     const { io, calls } = harness();
+    let checks = 0;
+    io.canCharge = () => { checks++; return false; };
     const summary = await runBatch({}, io);
+    assert.equal(checks, 0);
     assert.deepEqual(summary.counts, { new: 2, changed: 1, provisional_missing: 1, confirmed_missing: 1, unchanged: 1 });
     assert.equal(calls.rows.length, 6);
     assert.ok(calls.rows.some(row => row.reopened));
@@ -78,9 +81,36 @@ test('only allowlisted fields survive and all five edits carry exact prior/curre
         location: { prior: 'Remote', current: 'Manila' },
         departments: { prior: ['Design', 'Web'], current: ['Operations'] },
         updatedAt: { prior: '2026-01-01T00:00:00.000Z', current: '2026-02-01T00:00:00.000Z' },
-        absoluteUrl: { prior: job(1).absolute_url, current: 'https://jobs.example.org/role' },
+        absoluteUrl: { prior: job(1).absolute_url, current: null },
     });
     assert.ok(!JSON.stringify(result).includes('discard'));
+});
+
+test('real job titles and matching embedded links survive a complete board fetch', async () => {
+    const titles = ['Engineer II (2024-2025 Cohort)', 'Sales Rep, $100 000 - 120 000', '-Remote Contractor', 'Eng@Acme Labs'];
+    const embed = 'https://boards.greenhouse.io/embed/job_app?for=example&token=1';
+    const jobs = titles.map((title, i) => ({
+        ...job(i + 1, title),
+        absolute_url: [embed, 'https://jobs.example.org/careers?gh_jid=2', 'https://job-boards.greenhouse.io/example/jobs/3',
+            'https://job-boards.greenhouse.io/embed/job_app?token=4&for=example&tracking=discard'][i],
+    }));
+    const { io, calls } = harness(() => feed(jobs), new Map());
+    const result = await runBatch({ ...live, boardToken: 'example' }, io);
+    assert.equal(result.status, 'ok');
+    assert.deepEqual(calls.rows.map(r => r.title), titles);
+    assert.deepEqual(calls.rows.map(r => r.absoluteUrl), [
+        embed, null, jobs[2].absolute_url, 'https://job-boards.greenhouse.io/embed/job_app?for=example&token=4',
+    ]);
+    assert.equal(calls.charges.length, 1);
+});
+
+test('spreadsheet expressions are escaped once, including on baseline reuse', async () => {
+    const titles = ['=FORMULA', '+SUM(A1)', '-1+2', '@SUM(A1)', '=' + 'x'.repeat(255)];
+    const jobs = titles.map((title, i) => job(i + 1, title));
+    const result = await compare(manual([], jobs));
+    assert.deepEqual(result.rows.map(row => row.title), titles.map(title => "'" + title));
+    const next = await compare({ ...result.baseline, mode: 'snapshot_diff', currentJobs: jobs });
+    assert.equal(next.summary.counts.unchanged, jobs.length);
 });
 
 test('first complete absence is provisional, second confirms, and a return is flagged', async () => {
@@ -148,6 +178,8 @@ const faults = [
     ['conflicting duplicate', () => feed([job(1), job(1, 'Writer')]), 'conflicting_duplicates', true],
     ['board mismatch', () => feed([{ ...job(1), boardToken: 'other' }]), 'board_mismatch'],
     ['foreign URL', () => feed([{ ...job(1), absolute_url: 'https://boards.greenhouse.io/other/jobs/1' }]), 'board_mismatch'],
+    ...['for=other&token=1', 'for=sample&token=2', 'for=sample&token=1&token=2'].map(query =>
+        ['foreign embed ' + query, () => feed([{ ...job(1), absolute_url: 'https://boards.greenhouse.io/embed/job_app?' + query }]), 'board_mismatch']),
     ['feed mismatch', () => Response.json({ board_token: 'other', jobs: [], meta: { total: 0 } }), 'board_mismatch'],
 ];
 
@@ -172,7 +204,8 @@ test('invalid data, consent, tokens and ambiguous baselines cannot reach a board
         { ...live, baselineKey: '../OUTPUT' }, { ...live, previousJobs: [] }, { ...live, currentJobs: [] },
         { ...live, mode: 'other' }, manual([], undefined), manual([job(1), job(1, 'Writer')], []),
         manual([], oversized), manual([], [], { truncated: true }), manual([], [{ id: 0, title: 'Engineer' }]),
-        manual([], [job(1, '=FORMULA')]), manual([], [job(1, 'example@example.invalid')]),
+        manual([], [job(1, 'example@example.invalid')]), manual([], [job(1, 'Call +1 (555) 123-4567')]),
+        manual([], [job(1, 'Recruiter 555.123.4567')]), manual([], [job(1, 'Call +15551234567')]),
         manual([], [{ ...job(1), absolute_url: 'javascript:void(0)' }]),
         manual([], [{ ...job(1), absolute_url: 'https://example.org/contact%40example.invalid' }]),
         manual([], [{ ...job(1), boardToken: 'other' }]), manual([], [], { priorMissingIds: ['bad'] }),
@@ -228,6 +261,72 @@ test('ambiguous and denied billing outcomes never generate a second attempt', as
         assert.equal(calls.charges.length, 1);
         assert.equal(calls.writes.get('BILLING').state, 'prior_attempt');
     }
+});
+
+for (const [name, perEventPrices, remaining, allowed] of [
+    ['default start fee', { [EVENT]: 0.025, 'apify-actor-start': 0.00005 }, 1, true],
+    ['tiered price', { [EVENT]: 0 }, 1, true],
+    ['exhausted tier', { [EVENT]: 0 }, 0, false],
+    ['automatic row fee', { [EVENT]: 0.025, 'apify-default-dataset-item': 0.0005 }, 1, false],
+    ['inherited event', Object.create({ [EVENT]: 0.025 }), 1, false],
+    ['missing price map', undefined, 1, false],
+]) {
+    test(name + ' respects the event and remaining budget', async () => {
+        const { io, calls } = harness();
+        io.canCharge = () => budgetAllows({
+            getPricingInfo: () => ({ isPayPerEvent: true, perEventPrices }),
+            calculateMaxEventChargeCountWithinLimit: name => name === EVENT ? remaining : 0,
+        });
+        const result = await runBatch(manual([], [job(1)]), io);
+        assert.equal(result.status, allowed ? 'ok' : 'unknown');
+        assert.equal(calls.rows.length, allowed ? 1 : 0);
+        assert.deepEqual(calls.charges.map(c => [c.eventName, c.count]), allowed ? [[EVENT, 1]] : []);
+    });
+}
+
+test('an automatic row fee blocks sample rows without requiring a paid event', async () => {
+    const { io, calls } = harness();
+    io.hasRowFee = () => hasRowFee({ 'apify-default-dataset-item': 0.0005 });
+    assert.equal((await runBatch({}, io)).reason, 'budget_or_pricing');
+    assert.equal(calls.rows.length + calls.charges.length, 0);
+});
+
+for (const input of [manual([job(1)], [job(1, 'Lead')]), live]) {
+    test(input.mode + ' refuses low or unavailable budget before any delivery or baseline changes', async () => {
+        for (const check of [() => false, () => { throw new Error('unavailable'); }, async () => false]) {
+            const { io, calls } = harness(() => feed([job(2)]));
+            io.canCharge = check;
+            const result = await runBatch(input, io);
+            assert.equal(result.status, 'unknown');
+            assert.equal(result.reason, 'budget_or_pricing');
+            assert.equal(result.chargeable, false);
+            assert.deepEqual([...calls.writes], [['OUTPUT', result]]);
+            assert.deepEqual([...calls.shared], [['base-pilot', baseline]]);
+            assert.deepEqual([calls.rows, calls.requests, calls.charges, calls.claims.size], [[], [], [], 0]);
+        }
+    });
+}
+
+test('a budget exhausted during a fetch blocks delivery and preserves the named baseline', async () => {
+    const { io, calls } = harness(() => feed([job(2)]));
+    io.canCharge = () => calls.requests.length === 0;
+    const result = await runBatch(live, io);
+    assert.equal(result.reason, 'budget_or_pricing');
+    assert.deepEqual([...calls.writes], [['OUTPUT', result]]);
+    assert.deepEqual([...calls.shared], [['base-pilot', baseline]]);
+    assert.equal(calls.rows.length + calls.charges.length + calls.claims.size, 0);
+});
+
+test('a resumed comparison with no budget cannot advance a saved baseline', async () => {
+    const { io, calls } = harness();
+    const prior = await compare(manual([], [job(2)]));
+    calls.writes.set('RUN_STATE', { ...prior, runId: io.runId, baselineKey: 'pilot' });
+    calls.writes.set('OUTPUT', prior.summary);
+    io.canCharge = () => false;
+    assert.equal((await runBatch(live, io)).reason, 'budget_or_pricing');
+    assert.deepEqual(calls.writes.get('OUTPUT'), prior.summary);
+    assert.deepEqual([...calls.shared], [['base-pilot', baseline]]);
+    assert.equal(calls.rows.length + calls.charges.length + calls.claims.size, 0);
 });
 
 test('failed output or baseline persistence and an unavailable budget cause no charge', async () => {

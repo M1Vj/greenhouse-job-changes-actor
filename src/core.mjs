@@ -25,12 +25,16 @@ function jobId(value) {
     return id;
 }
 
+const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+const PHONE = /(?:^|[^\d])(?:\+\d{10,15}|(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)[\s.-]?|\d{3}[\s.-])\d{3}[\s.-]\d{4})(?!\d)/;
+
 function text(value, max = 256) {
-    requireValid(typeof value === 'string' && value.trim() && value.length <= max);
+    // A reused baseline can already include the spreadsheet escape.
+    requireValid(typeof value === 'string' && value.trim() && value.length <= max + Number(/^'[=+@-]/.test(value)));
     const clean = value.trim().normalize('NFC');
-    // Keep control characters, markup, spreadsheet formulas and direct contact details out of exports.
-    requireValid(!/[\p{Cc}<>]|^[=+@-]|\S+@\S+|\+?\d[\d ().-]{7,}\d/u.test(clean));
-    return clean;
+    requireValid(!/[\p{Cc}<>]/u.test(clean) && !EMAIL.test(clean) && !PHONE.test(clean));
+    const plainHyphenatedTitle = /^-[\p{L}][\p{L}\p{M} ]*$/u.test(clean);
+    return /^[=+@-]/.test(clean) && !plainHyphenatedTitle ? "'" + clean : clean;
 }
 
 function listingUrl(value, token, id) {
@@ -41,16 +45,17 @@ function listingUrl(value, token, id) {
     let path;
     try { path = decodeURIComponent(url.pathname); } catch { throw new Invalid('invalid_record'); }
     requireValid(!/[@\p{Cc}]/u.test(path));
-    const parts = url.pathname.split('/');
-    if (/^(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io$/.test(url.hostname)) {
-        requireValid(parts[1] === token && parts[2] === 'jobs' && parts[3] === id, 'board_mismatch');
-        url.pathname = '/' + token + '/jobs/' + id;
+    if (!/^(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io$/.test(url.hostname)) return null;
+    const query = url.searchParams;
+    requireValid(query.getAll('gh_jid').every(value => value === id), 'board_mismatch');
+    if (path === '/embed/job_app' || path === '/embed/job_app/') {
+        requireValid(query.getAll('for').length === 1 && query.get('for') === token
+            && query.getAll('token').length === 1 && query.get('token') === id, 'board_mismatch');
+        return url.origin + '/embed/job_app?for=' + token + '&token=' + id;
     }
-    const listedId = url.searchParams.get('gh_jid');
-    requireValid(listedId === null || listedId === id, 'board_mismatch');
-    url.search = listedId ? '?gh_jid=' + id : '';
-    url.hash = '';
-    return url.href;
+    const listing = '/' + token + '/jobs/' + id;
+    requireValid(path === listing || path === listing + '/', 'board_mismatch');
+    return url.origin + listing + (query.has('gh_jid') ? '?gh_jid=' + id : '');
 }
 
 function normalize(raw, boardToken, live) {

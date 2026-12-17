@@ -1,5 +1,5 @@
 import { Actor } from 'apify';
-import { EVENT, PRICE, runBatch } from './run.mjs';
+import { budgetAllows, hasRowFee, runBatch } from './run.mjs';
 
 await Actor.main(async () => {
     const name = 'greenhouse-changes-' + (Actor.configuration.actorId ?? 'local').toLowerCase();
@@ -23,13 +23,8 @@ await Actor.main(async () => {
             });
             return marker.wasAlreadyPresent === false;
         },
-        canCharge: () => {
-            if (!Actor.isAtHome()) return false;
-            const manager = Actor.getChargingManager();
-            const { isPayPerEvent, perEventPrices } = manager.getPricingInfo();
-            return isPayPerEvent && perEventPrices[EVENT] === PRICE
-                && manager.calculateMaxEventChargeCountWithinLimit(EVENT) >= 1;
-        },
+        canCharge: () => Actor.isAtHome() && budgetAllows(Actor.getChargingManager()),
+        hasRowFee: () => Actor.isAtHome() && hasRowFee(Actor.getChargingManager().getPricingInfo().perEventPrices),
         charge: event => Actor.charge(event),
     });
 });

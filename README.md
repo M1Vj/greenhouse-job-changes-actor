@@ -16,7 +16,7 @@ The default store holds `OUTPUT`, `NEXT_BASELINE`, a run checkpoint and, for eli
 
 The named store `greenhouse-changes-<actor-id>` saves optional baselines under `base-<name>` and billing states under `bill-<comparison-id>`. A named request queue with suffix `-claims` reserves each digest atomically as an already-handled entry. No consumer runs. The [SDK billing key](https://docs.apify.com/sdk/js/docs/concepts/pay-per-event) adds a short-lived safeguard. Keep both named stores. Removing them can remove retry protection. The same comparison stays deduplicated even on a later date. This favors avoiding duplicate charges over collecting a payment after an interrupted reservation.
 
-A complete observation advances the named baseline even if billing is disabled or over budget. An unknown observation never replaces it. An ID only present in the outstanding missing list has no retained job details. Named state carries provisional IDs for one additional complete observation. Use manual history for longer tracking.
+Paid modes check pricing and budget before fetching or delivering results, including on restart. A failed preflight leaves the named baseline intact. New runs write an unknown receipt to `OUTPUT`, while resumed runs preserve the existing receipt. An ID only present in the outstanding missing list has no retained job details. Named state carries provisional IDs for one additional complete observation. Use manual history for longer tracking.
 
 ## Owner setup
 

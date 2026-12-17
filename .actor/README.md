@@ -34,7 +34,7 @@ Leave **Try the sample** selected and click **Start**. Open **Output → Job cha
 }
 ```
 
-Each listing needs a positive numeric `id` or `jobId` and a `title`. Optional fields are `location` (text or an object with `name`), `departments` (names or objects with `name`), `updatedAt` (timestamp with time zone) and `absoluteUrl` (public HTTPS listing). The corresponding `updated_at` and `absolute_url` names also work. Supply comparable fields on both sides. The basic jobs feed may omit departments.
+Each listing needs a positive numeric `id` or `jobId` and a `title`. Optional fields are `location` (text or an object with `name`), `departments` (names or objects with `name`), `updatedAt` (timestamp with time zone) and `absoluteUrl` (public HTTPS listing). The corresponding `updated_at` and `absolute_url` names also work. Supply comparable fields on both sides. The basic jobs feed may omit departments. The Actor keeps matching Greenhouse listing and application links and leaves custom careers links blank.
 
 ## Read the results
 
@@ -52,12 +52,14 @@ Find the counts, duplicate IDs, snapshot digests, comparison ID and SHA-256 rece
 
 ## Pricing
 
-| Result | Price including platform usage |
+| Result | Comparison event price |
 | --- | ---: |
 | One complete board comparison, even if nothing changed | $0.025 |
 | Synthetic demo, invalid input, failed fetch, incomplete feed or other unknown observation | $0 |
 
-Only the `board-comparison` event is billable. An identical comparison already billed against the same saved billing history adds no event. Keep that history for retry protection. A timeout, rejected request, mismatched board, invalid response or over-limit feed leaves the saved baseline intact.
+The Actor requests one `board-comparison` event per complete comparison. Check Apify for any platform start fee or plan discount. Even in snapshot mode, the Actor keeps a small billing history in its own key-value store and request queue to prevent duplicate charges on retries.
+
+An identical comparison already billed against that history adds no event. If the budget or pricing check fails, look for `budget_or_pricing` in `OUTPUT`. The Actor writes no dataset rows and preserves the saved baseline. A timeout, rejected request, mismatched board, invalid response or over-limit feed also leaves the baseline intact.
 
 ## FAQ
 

@@ -22,6 +22,7 @@ test('Store README has zero forbidden terms, external links or alternate payment
 
 test('manifest, pricing, sample input, sample output and the default table agree', async () => {
     assert.equal(actor.usesStandbyMode, false);
+    assert.deepEqual(actor.defaultRunOptions, { timeoutSecs: 300, memoryMbytes: 1024 });
     assert.equal(actor.dockerfile, '../Dockerfile');
     assert.match(read(actor.dockerfile), /^FROM node:22-/);
     assert.equal(actor.readme, './README.md');
